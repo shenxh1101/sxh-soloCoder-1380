@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV 数据清洗工具</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <h1>📊 CSV 数据清洗工具</h1>
+            <div class="header-actions">
+                <span id="filename-display" class="filename-display"></span>
+                <button id="btn-undo" class="btn btn-secondary" disabled>↶ 撤销</button>
+                <button id="btn-redo" class="btn btn-secondary" disabled>↷ 重做</button>
+                <button id="btn-reset" class="btn btn-warning" disabled>⟲ 重置</button>
+            </div>
+        </header>
+
+        <main class="app-main">
+            <aside class="sidebar">
+                <div class="upload-section" id="upload-section">
+                    <h2>📁 上传文件</h2>
+                    <div class="upload-area" id="upload-area">
+                        <input type="file" id="file-input" accept=".csv" hidden>
+                        <p>点击或拖拽 CSV 文件到此处</p>
+                        <p class="hint">支持 .csv 格式</p>
+                    </div>
+                </div>
+
+                <div class="analysis-section" id="analysis-section" style="display: none;">
+                    <h2>📋 数据分析</h2>
+                    <div class="analysis-stats">
+                        <div class="stat-card">
+                            <span class="stat-label">行数</span>
+                            <span class="stat-value" id="stat-rows">0</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">列数</span>
+                            <span class="stat-value" id="stat-cols">0</span>
+                        </div>
+                        <div class="stat-card warning">
+                            <span class="stat-label">缺失值</span>
+                            <span class="stat-value" id="stat-missing">0</span>
+                        </div>
+                        <div class="stat-card warning">
+                            <span class="stat-label">重复行</span>
+                            <span class="stat-value" id="stat-duplicates">0</span>
+                        </div>
+                        <div class="stat-card warning">
+                            <span class="stat-label">异常值</span>
+                            <span class="stat-value" id="stat-outliers">0</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">内存</span>
+                            <span class="stat-value" id="stat-memory">0 MB</span>
+                        </div>
+                    </div>
+
+                    <div class="columns-list" id="columns-list"></div>
+                </div>
+
+                <div class="operations-section" id="operations-section" style="display: none;">
+                    <h2>⚙️ 清洗操作</h2>
+                    
+                    <div class="operation-group">
+                        <button class="btn btn-primary btn-block" id="btn-one-click">
+                            🚀 一键清洗
+                        </button>
+                    </div>
+
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="basic">基础操作</button>
+                        <button class="tab-btn" data-tab="advanced">高级操作</button>
+                    </div>
+
+                    <div class="tab-content active" id="tab-basic">
+                        <div class="operation-group">
+                            <h3>填充缺失值</h3>
+                            <div class="form-row">
+                                <label>方法</label>
+                                <select id="fill-method">
+                                    <option value="mean">均值</option>
+                                    <option value="median">中位数</option>
+                                    <option value="mode">众数</option>
+                                    <option value="custom">自定义值</option>
+                                </select>
+                            </div>
+                            <div class="form-row" id="custom-value-row" style="display: none;">
+                                <label>自定义值</label>
+                                <input type="text" id="custom-value" placeholder="输入填充值">
+                            </div>
+                            <div class="form-row">
+                                <label>目标列 (可选，留空为所有列)</label>
+                                <select id="fill-columns" multiple></select>
+                            </div>
+                            <button class="btn btn-success btn-block" id="btn-fill-missing">填充缺失值</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>删除重复行</h3>
+                            <button class="btn btn-danger btn-block" id="btn-remove-duplicates">删除重复行</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>修正数据类型</h3>
+                            <div class="form-row">
+                                <label>列</label>
+                                <select id="dtype-column"></select>
+                            </div>
+                            <div class="form-row">
+                                <label>新类型</label>
+                                <select id="dtype-new">
+                                    <option value="integer">整数 (Integer)</option>
+                                    <option value="float">浮点数 (Float)</option>
+                                    <option value="datetime">日期 (Datetime)</option>
+                                    <option value="string">字符串 (String)</option>
+                                    <option value="boolean">布尔 (Boolean)</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-info btn-block" id="btn-change-dtype">转换类型</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>标准化日期格式</h3>
+                            <div class="form-row">
+                                <label>目标格式</label>
+                                <input type="text" id="date-format" value="%Y-%m-%d" placeholder="YYYY-MM-DD">
+                            </div>
+                            <div class="form-row">
+                                <label>目标列 (可选，留空自动识别)</label>
+                                <select id="date-columns" multiple></select>
+                            </div>
+                            <button class="btn btn-info btn-block" id="btn-standardize-dates">标准化日期</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>去除空格</h3>
+                            <div class="form-row">
+                                <label>目标列 (可选，留空为所有文本列)</label>
+                                <select id="trim-columns" multiple></select>
+                            </div>
+                            <button class="btn btn-info btn-block" id="btn-trim-spaces">去除前后空格</button>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tab-advanced">
+                        <div class="operation-group">
+                            <h3>条件筛选批量替换</h3>
+                            <div id="filter-conditions">
+                                <div class="filter-condition">
+                                    <select class="filter-column"></select>
+                                    <select class="filter-operator">
+                                        <option value==">等于</option>
+                                        <option value="!=">不等于</option>
+                                        <option value=">">大于</option>
+                                        <option value="<">小于</option>
+                                        <option value=">=">大于等于</option>
+                                        <option value="<=">小于等于</option>
+                                        <option value="contains">包含</option>
+                                        <option value="startswith">开头是</option>
+                                        <option value="endswith">结尾是</option>
+                                        <option value="isnull">为空</option>
+                                        <option value="notnull">不为空</option>
+                                    </select>
+                                    <input type="text" class="filter-value" placeholder="值">
+                                    <button class="btn btn-small btn-danger remove-filter">-</button>
+                                </div>
+                            </div>
+                            <button class="btn btn-small btn-secondary" id="btn-add-filter">+ 添加条件</button>
+                            <div class="form-row">
+                                <label>替换列</label>
+                                <select id="replace-column"></select>
+                            </div>
+                            <div class="form-row">
+                                <label>新值</label>
+                                <input type="text" id="replace-value" placeholder="输入新值">
+                            </div>
+                            <button class="btn btn-warning btn-block" id="btn-batch-replace">批量替换</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>正则表达式提取</h3>
+                            <div class="form-row">
+                                <label>源列</label>
+                                <select id="regex-source-column"></select>
+                            </div>
+                            <div class="form-row">
+                                <label>正则表达式</label>
+                                <input type="text" id="regex-pattern" placeholder="例如: (\d+)">
+                            </div>
+                            <div class="form-row">
+                                <label>捕获组</label>
+                                <input type="number" id="regex-group" value="0" min="0">
+                            </div>
+                            <div class="form-row">
+                                <label>新列名</label>
+                                <input type="text" id="regex-new-column" placeholder="新列名称">
+                            </div>
+                            <button class="btn btn-warning btn-block" id="btn-regex-extract">提取数据</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>列拆分</h3>
+                            <div class="form-row">
+                                <label>源列</label>
+                                <select id="split-source-column"></select>
+                            </div>
+                            <div class="form-row">
+                                <label>分隔符</label>
+                                <input type="text" id="split-delimiter" value="," placeholder=", 或空格等">
+                            </div>
+                            <div class="form-row">
+                                <label>新列名 (逗号分隔)</label>
+                                <input type="text" id="split-new-columns" placeholder="列1, 列2, 列3">
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="split-keep-original"> 保留原列
+                                </label>
+                            </div>
+                            <button class="btn btn-warning btn-block" id="btn-split-column">拆分列</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>列合并</h3>
+                            <div class="form-row">
+                                <label>源列 (多选)</label>
+                                <select id="merge-source-columns" multiple></select>
+                            </div>
+                            <div class="form-row">
+                                <label>分隔符</label>
+                                <input type="text" id="merge-separator" value="" placeholder="留空无分隔符">
+                            </div>
+                            <div class="form-row">
+                                <label>新列名</label>
+                                <input type="text" id="merge-new-column" placeholder="新列名称">
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="merge-keep-original"> 保留原列
+                                </label>
+                            </div>
+                            <button class="btn btn-warning btn-block" id="btn-merge-columns">合并列</button>
+                        </div>
+
+                        <div class="operation-group">
+                            <h3>数据透视表</h3>
+                            <div class="form-row">
+                                <label>行索引 (多选)</label>
+                                <select id="pivot-index" multiple></select>
+                            </div>
+                            <div class="form-row">
+                                <label>列字段 (多选)</label>
+                                <select id="pivot-columns" multiple></select>
+                            </div>
+                            <div class="form-row">
+                                <label>值字段 (多选)</label>
+                                <select id="pivot-values" multiple></select>
+                            </div>
+                            <div class="form-row">
+                                <label>聚合函数</label>
+                                <select id="pivot-aggfunc">
+                                    <option value="mean">均值</option>
+                                    <option value="sum">求和</option>
+                                    <option value="count">计数</option>
+                                    <option value="min">最小值</option>
+                                    <option value="max">最大值</option>
+                                    <option value="median">中位数</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-warning btn-block" id="btn-pivot">生成透视表</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="export-section" id="export-section" style="display: none;">
+                    <h2>💾 导出</h2>
+                    <div class="export-buttons">
+                        <button class="btn btn-success" id="btn-export-csv">导出 CSV</button>
+                        <button class="btn btn-success" id="btn-export-excel">导出 Excel</button>
+                    </div>
+                    <button class="btn btn-secondary btn-block" id="btn-view-report">查看数据质量报告</button>
+                    <button class="btn btn-secondary btn-block" id="btn-download-report">下载报告</button>
+                </div>
+            </aside>
+
+            <section class="content">
+                <div class="preview-section" id="preview-section">
+                    <div class="empty-state" id="empty-state">
+                        <div class="empty-icon">📁</div>
+                        <h2>上传 CSV 文件开始清洗</h2>
+                        <p>支持自动识别数据类型、检测缺失值、异常值和重复行</p>
+                    </div>
+                    <div class="data-preview" id="data-preview" style="display: none;">
+                        <div class="preview-header">
+                            <h2>数据预览</h2>
+                            <span class="preview-count" id="preview-count">显示前 100 行</span>
+                        </div>
+                        <div class="table-container">
+                            <table id="data-table">
+                                <thead id="table-head"></thead>
+                                <tbody id="table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="change-log-section" id="change-log-section" style="display: none;">
+                    <h2>📜 操作历史</h2>
+                    <div class="change-log" id="change-log"></div>
+                </div>
+
+                <div class="report-modal" id="report-modal" style="display: none;">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h2>📊 数据质量报告</h2>
+                            <button class="close-btn" id="close-report">×</button>
+                        </div>
+                        <div class="modal-body">
+                            <pre id="report-content"></pre>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="toast-container" id="toast-container"></div>
+
+                <div class="modal" id="one-click-modal" style="display: none;">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h2>🚀 一键清洗设置</h2>
+                            <button class="close-btn" id="close-one-click">×</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="form-row">
+                                <label>缺失值填充方法</label>
+                                <select id="one-click-fill-method">
+                                    <option value="mean">均值</option>
+                                    <option value="median">中位数</option>
+                                    <option value="mode">众数</option>
+                                    <option value="custom">自定义值</option>
+                                </select>
+                            </div>
+                            <div class="form-row" id="one-click-custom-row" style="display: none;">
+                                <label>自定义填充值</label>
+                                <input type="text" id="one-click-custom-value" placeholder="输入填充值">
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="one-click-remove-duplicates" checked> 删除重复行
+                                </label>
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="one-click-fix-dtypes" checked> 修正数据类型
+                                </label>
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="one-click-standardize-dates" checked> 标准化日期格式
+                                </label>
+                            </div>
+                            <div class="form-row">
+                                <label>
+                                    <input type="checkbox" id="one-click-trim-spaces" checked> 去除前后空格
+                                </label>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button class="btn btn-secondary" id="cancel-one-click">取消</button>
+                            <button class="btn btn-primary" id="confirm-one-click">开始清洗</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
